@@ -205,6 +205,8 @@
   .bar button, .bar select { padding: 3px 10px; font-size: 13px; border-radius: 8px; }
   .bar select { width: auto; flex: none; }
   .bar .spacer { flex: 1; min-width: 6px; }
+  @media (min-width: 700px) { .bar { flex-wrap: wrap; overflow: visible; row-gap: 6px; } }
+  .areas .n.u, .cats .n.u { background: var(--urgent); color: #fff !important; border-radius: 999px; padding: 0 6px; opacity: 1; }
   .seg { display: inline-flex; gap: 0; }
   .seg button { border-radius: 0; margin-left: -1px; }
   .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
@@ -547,20 +549,20 @@
 
     const all = state.items.filter(it => !state.agent || it.agent === state.agent);
     const aTab = (k, label, list) => { const u = list.filter(i => !i.read_at).length, n = list.filter(needsAttention).length;
-      return `<button data-area="${k}" class="${state.area === k ? 'on' : ''}">${label}<span class="n">${list.length}</span>${n ? `<span class="n u">${n} 要处理</span>` : (u ? `<span class="n">${u} 未读</span>` : '')}</button>`; };
+      return `<button data-area="${k}" class="${state.area === k ? 'on' : ''}">${label}<span class="n">${list.length}</span>${n ? `<span class="n u" title="${n} 条需要你处理">${n}</span>` : ''}</button>`; };
     $('areaTabs').innerHTML = aTab('', '全部', all) + AREAS.map(a => aTab(a.k, `${a.icon} ${a.name}`, all.filter(i => areaOf(i) === a.k))).join('');
     const base = all.filter(it => !state.area || areaOf(it) === state.area);
     const catCount = {}, catUnread = {};
     base.forEach(it => { const k = catOf(it); catCount[k] = (catCount[k] || 0) + 1; if (!it.read_at) catUnread[k] = (catUnread[k] || 0) + 1; });
     const unreadAll = base.filter(i => !i.read_at).length;
-    const tab = (k, label, n, u) => `<button data-cat="${esc(k)}" class="${state.cat === k ? 'on' : ''}">${label}<span class="n ${u ? 'u' : ''}">${u ? u + ' 未读' : n}</span></button>`;
-    $('catTabs').innerHTML = tab('', '全部', base.length, unreadAll) +
+    const tab = (k, label, n, u) => `<button data-cat="${esc(k)}" class="${state.cat === k ? 'on' : ''}">${label}<span class="n ${u ? 'u' : ''}" title="${n} 条，${u} 未读">${u || n}</span></button>`;
+    $('catTabs').innerHTML = tab('', '所有分类', base.length, unreadAll) +
       [...CATS, OTHER].filter(c => catCount[c.k] || state.cat === c.k)
         .map(c => tab(c.k, `${c.icon} ${esc(c.k)}`, catCount[c.k] || 0, catUnread[c.k] || 0)).join('');
 
     const agents = [...new Set(state.items.map(i => i.agent))].sort();
     $('agentChips').innerHTML = agents.length < 2 && !state.agent ? '' :
-      `<button data-agent="" class="${state.agent ? '' : 'on'}">全部来源</button>` +
+      `<button data-agent="" class="${state.agent ? '' : 'on'}">所有来源</button>` +
       agents.map(a => `<button data-agent="${esc(a)}" class="${state.agent === a ? 'on' : ''}">${esc(a)} · ${state.items.filter(i => i.agent === a && !i.read_at).length}</button>`).join('');
 
     const items = filtered();
