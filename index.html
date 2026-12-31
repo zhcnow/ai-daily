@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612311701">
+<meta name="build" content="202612311702">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
@@ -378,15 +378,6 @@
 
   </div>
 
-  <footer>
-    <div class="card fb">
-      <b>💬 建议反馈</b>
-      <input id="fbText" class="fbt" maxlength="2000" placeholder="这个看板哪里不好用、想加什么，写在这里…">
-      <input id="fbContact" class="fbc" maxlength="100" placeholder="联系方式（可不填）">
-      <button id="fbSend">提交</button>
-      <div class="msg" id="fbMsg"></div>
-    </div>
-  </footer>
 </div>
 
 <script>
@@ -793,15 +784,6 @@
     try { await rpc('ad_logout', { p_session: session, p_all: true }); } catch {} signOutLocal();
   };
 
-  // ---------- 建议反馈 ----------
-  $('fbSend').onclick = async () => {
-    const m = $('fbText').value.trim(); if (!m) return;
-    $('fbMsg').textContent = '';
-    try {
-      await rpc('site_feedback_add', { p_page: 'ai-daily', p_message: m, p_contact: $('fbContact').value.trim() || null });
-      $('fbText').value = ''; $('fbMsg').innerHTML = '<span class="ok">收到了，谢谢！</span>';
-    } catch (e) { $('fbMsg').textContent = '提交失败：' + e.message; }
-  };
 
   // ---------- 启动 ----------
   // 自动刷新：默认 5 分钟，可在最下面「设置」里改，记在这台设备上
