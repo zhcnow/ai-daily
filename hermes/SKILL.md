@@ -28,9 +28,9 @@ Tony 有一个只有他能登录的看板网页，Hermes、Claude、Muse 等 age
 
 ```bash
 python ~/AppData/Local/hermes/scripts/ai_daily_push.py \
-  --title "Kunal 等你确认 SafeHub SOW 的签字时间" \
+  --title "客户等你确认合同的签字时间" \
   --body "邮件 12/30 来的，问 1 月 5 日前能否签。" \
-  --priority high --category 工作 --tags SOW,SafeHub \
+  --priority high --category 工作 --tags 合同,签字 \
   --url "https://outlook.office.com/..." \
   --due 2027-01-05T17:00:00-04:00 \
   --dedupe-key "mail:<邮件 message-id>"
@@ -52,10 +52,10 @@ python ~/AppData/Local/hermes/scripts/ai_daily_push.py --json items.json
 | `title` | **必填**。一句话说清「什么事 + 要他做什么」，像给老板发消息的第一行。不要写「通知」「提醒」这种空词 |
 | `body` | 细节、原文要点、背景。可多行，最多 8000 字 |
 | `priority` | `urgent` 今天必须处理/钱或安全有风险；`high` 这两天要处理、有人在等；`normal` 需要知道；`low` 参考信息。拿不准就 `normal`，**别滥用 urgent** |
-| `category` | 中文短词：邮件、工作、出行、财务、快递、家里、健康、系统告警…… |
+| `category` | **只用这 7 个**：`工作`（公司、客户、项目、会议、招聘）、`财务`（付款、退款、账单、银行、报税）、`出行`（航班、酒店、行程）、`快递`（包裹、订单、退货）、`家里`（房子、家人、车、个人事务）、`系统`（告警、任务失败、网站和 bot 出问题）、`其他`。看板按这个分栏；填别的词看板会按标题内容自动归类 |
 | `url` | 原文链接（邮件 / 工单 / Jira / 网页），只能 http/https |
 | `tags` | 人名、项目名、客户名，最多 10 个 |
-| `due_at` | 有截止时间才填，ISO 带时区（Tony 在 America/Manaus，UTC-4） |
+| `due_at` | 有截止时间就一定要填，ISO 带时区（Tony 在 America/Manaus，UTC-4）。有截止的、`urgent`、`high` 的未读条目会排在看板最上面「需要你处理」 |
 | `dedupe_key` | **强烈建议填**。同一件事每次都用同一个 key（如 `mail:<message-id>`、`jira:FAE-123`、`dhl:9163276430`），状态变了就用同一个 key 再推一次 —— 看板只会更新那一条（整条替换，所以要把字段写全），不会刷屏 |
 
 ## 什么该推，什么别推
@@ -66,7 +66,7 @@ python ~/AppData/Local/hermes/scripts/ai_daily_push.py --json items.json
 
 ## 在定时任务里用
 
-已有的定时任务（邮件监控、NRE 周报、Jira 跟进……）想让结果也上看板：在该 job 的 prompt 末尾加一段：
+已有的定时任务（邮件监控、周报、工单跟进……）想让结果也上看板：在该 job 的 prompt 末尾加一段：
 
 ```
 把本次结果里需要 Tony 注意的每一条，用 terminal 跑

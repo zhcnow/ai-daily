@@ -7,7 +7,7 @@
 
 用法：
   python ai_daily_push.py --title "合同今天要签" --priority high --category 工作 \
-      --body "SafeHub SOW 等你签字" --url https://... --tags SOW,签字 --dedupe-key sow-safehub
+      --body "客户等你签字" --url https://... --tags 合同,签字 --dedupe-key contract-123
   python ai_daily_push.py --json items.json        # 文件里是一个对象，或 {"items": [...]}（最多 20 条）
   echo '{"title":"..."}' | python ai_daily_push.py --json -
   python ai_daily_push.py --check                  # 只检查钥匙和网络，不推送
