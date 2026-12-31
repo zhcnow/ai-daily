@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612311656">
+<meta name="build" content="202612311701">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
@@ -198,6 +198,7 @@
   header.top input[type=search] { flex: 1; min-width: 120px; max-width: 520px; padding: 5px 10px; margin-left: auto; }
   header.top .sub { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; margin: 0; }
   button.icon { flex: none; padding: 3px 9px; font-size: 16px; line-height: 22px; }
+  button.icon.gear { font-size: 13px; }
   button.icon.on { background: var(--accent); color: #fff; border-color: var(--accent); }
   .bar { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
   .bar::-webkit-scrollbar { display: none; }
@@ -283,7 +284,7 @@
     <input type="search" id="q" placeholder="搜索标题、内容、标签">
     <span class="sub" id="updated"></span>
     <button id="btnRefresh" class="icon" title="刷新">⟳</button>
-    <button id="btnSettings" class="icon" title="设置">⚙</button>
+    <button id="btnSettings" class="icon gear" title="设置：Agent 钥匙、接入说明、账户、自动刷新">⚙ 设置</button>
   </header>
 
   <div class="bar">
