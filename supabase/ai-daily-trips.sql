@@ -15,6 +15,7 @@ create table if not exists public.ad_trips (
   note        text,
   url         text,
   status      text not null default 'confirmed' check (status in ('confirmed','tentative','cancelled')),
+  ref         text,          -- 预订码 / 确认号
   dedupe_key  text unique,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -53,15 +54,17 @@ begin
            start_place = left(p_item->>'start_place', 80), end_place = left(p_item->>'end_place', 80),
            start_tz = _ad_tz(p_item->>'start_tz'), end_tz = _ad_tz(p_item->>'end_tz'),
            trip = left(p_item->>'trip', 80), note = left(p_item->>'note', 2000), url = v_url, status = v_stat,
+           ref = nullif(left(trim(coalesce(p_item->>'ref', '')), 80), ''),
            agent = a.name, agent_id = a.id, updated_at = now()
      where dedupe_key = v_key and (agent_id = a.id or agent_id is null)
      returning id into v_id;
     v_dup := found;
   end if;
   if v_id is null then
-    insert into ad_trips (agent_id, agent, kind, title, start_at, end_at, start_place, end_place, start_tz, end_tz, trip, note, url, status, dedupe_key)
+    insert into ad_trips (agent_id, agent, kind, title, start_at, end_at, start_place, end_place, start_tz, end_tz, trip, note, url, status, ref, dedupe_key)
     values (a.id, a.name, v_kind, v_title, v_start, v_end, left(p_item->>'start_place', 80), left(p_item->>'end_place', 80),
-            _ad_tz(p_item->>'start_tz'), _ad_tz(p_item->>'end_tz'), left(p_item->>'trip', 80), left(p_item->>'note', 2000), v_url, v_stat, v_key)
+            _ad_tz(p_item->>'start_tz'), _ad_tz(p_item->>'end_tz'), left(p_item->>'trip', 80), left(p_item->>'note', 2000), v_url, v_stat,
+            nullif(left(trim(coalesce(p_item->>'ref', '')), 80), ''), v_key)
     returning id into v_id;
   end if;
   update ad_agents set last_used = now(), push_count = push_count + 1 where id = a.id;
@@ -74,7 +77,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform _ad_check(p_session);
   return coalesce((select json_agg(row_to_json(t) order by t.start_at) from (
-    select id, agent, kind, title, start_at, end_at, start_place, end_place, start_tz, end_tz, trip, note, url, status
+    select id, agent, kind, title, start_at, end_at, start_place, end_place, start_tz, end_tz, trip, note, url, status, ref
       from ad_trips
      where coalesce(end_at, start_at) > now() - make_interval(days => greatest(0, least(coalesce(p_past_days, 2), 60)))
   ) t), '[]'::json);
