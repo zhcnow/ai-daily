@@ -435,7 +435,7 @@
   const PRI = { urgent: '紧急', high: '重要', normal: '一般', low: '低' };
   const PRI_ORDER = { urgent: 0, high: 1, normal: 2, low: 3 };
   let session = localStorage.getItem(SKEY) || '';
-  let state = { view: 'inbox', items: [], counts: {}, agent: '', filter: '', groupBy: localStorage.getItem('aidaily.group') || 'category', cat: '', area: localStorage.getItem('aidaily.area') || '', expanded: new Set() };
+  let state = { view: 'inbox', items: [], counts: {}, agent: '', filter: '', groupBy: localStorage.getItem('aidaily.group') || 'category', cat: '', area: localStorage.getItem('aidaily.area') || '', expanded: new Set(), sticky: new Map() };
 
   // ---------- 分类 ----------
   // agent 推来的 category 先按名字对上固定分类；对不上就看标题、内容里的关键词；都不像就归「其他」。
@@ -761,7 +761,7 @@
       if (state.agent && it.agent !== state.agent) return false;
       if (state.cat && catOf(it) !== state.cat) return false;
       if (state.area && areaOf(it) !== state.area) return false;
-      if (state.only === 'unread' && it.read_at) return false;
+      if (state.only === 'unread' && it.read_at && !state.sticky.has(it.id)) return false;
       if (state.only === 'urgent' && !needsAttention(it)) return false;
       if (!q) return true;
       return [it.title, it.body, it.category, it.agent, ...(it.tags || [])].some(x => (x || '').toLowerCase().includes(q));
@@ -805,7 +805,7 @@
       if (state.groupBy === 'category') {
         const order = [...CATS, OTHER].map(c => c.k);
         [...rest].sort((a, b) => order.indexOf(catOf(a)) - order.indexOf(catOf(b))
-          || (!!a.read_at - !!b.read_at) || PRI_ORDER[a.priority] - PRI_ORDER[b.priority]
+          || (readForSort(a) - readForSort(b)) || PRI_ORDER[a.priority] - PRI_ORDER[b.priority]
           || new Date(b.created_at) - new Date(a.created_at))
           .forEach(it => { const c = CAT_BY_KEY[catOf(it)]; add(`${c.icon} ${c.k}`, it); });
       } else if (state.groupBy === 'agent') {
@@ -832,8 +832,10 @@
 
   // 需要你处理：没处理完、没读过，且（紧急 / 重要 / 有截止时间）。有截止的按最近的排前面。
   function needsAttention(it) {
+    if (state.sticky.has(it.id) && !it.done_at) return state.sticky.get(it.id);   // 刚点开的消息留在原来的位置
     return !it.done_at && !it.read_at && (it.priority === 'urgent' || it.priority === 'high' || !!it.due_at);
   }
+  const readForSort = (it) => !!it.read_at && !state.sticky.has(it.id);
   function attnSort(a, b) {
     const da = a.due_at ? new Date(a.due_at).getTime() : Infinity, db = b.due_at ? new Date(b.due_at).getTime() : Infinity;
     return (da - db) || (PRI_ORDER[a.priority] - PRI_ORDER[b.priority]) || (new Date(b.created_at) - new Date(a.created_at));
@@ -888,16 +890,24 @@
     if (!el || !card) return;
     const id = Number(card.dataset.id), act = el.dataset.act;
     const it = state.items.find(i => i.id === id);
+    const anchor = { id, top: card.getBoundingClientRect().top };
     if (act === 'toggle') {
       state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
-      if (it && !it.read_at) { await mark([id], 'read'); return; }
-      render(); return;
+      if (it && !state.sticky.has(id)) state.sticky.set(id, needsAttention(it));
+      if (it && !it.read_at) { it.read_at = new Date().toISOString(); render(); keepPlace(anchor); mark([id], 'read', anchor); return; }
+      render(); keepPlace(anchor); return;
     }
     if (act === 'delete' && !confirm('删除这条消息？删除后找不回来。')) return;
-    await mark([id], act);
+    await mark([id], act, anchor);
   });
-  async function mark(ids, act) {
-    try { await rpc('ad_mark', { p_session: session, p_ids: ids, p_action: act }); await load(); }
+  // 展开/收起后，让点的那条留在屏幕上原来的位置
+  function keepPlace(anchor) {
+    if (!anchor) return;
+    const el = document.querySelector(`.item[data-id="${anchor.id}"]`);
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - anchor.top);
+  }
+  async function mark(ids, act, anchor) {
+    try { await rpc('ad_mark', { p_session: session, p_ids: ids, p_action: act }); await load(); keepPlace(anchor); }
     catch (e) { alert(errText(e)); }
   }
   $('btnReadAll').onclick = () => {
@@ -906,7 +916,7 @@
   };
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
     document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-    state.view = b.dataset.view; state.only = ''; load();
+    state.view = b.dataset.view; state.only = ''; state.sticky.clear(); load();
   });
   document.querySelectorAll('.stat').forEach(s => s.onclick = () => {
     const go = s.dataset.go;
@@ -929,7 +939,7 @@
   $('groupBy').value = state.groupBy;
   $('groupBy').onchange = () => { state.groupBy = $('groupBy').value; localStorage.setItem('aidaily.group', state.groupBy); render(); };
   $('q').oninput = () => { state.filter = $('q').value; render(); };
-  $('btnRefresh').onclick = load;
+  $('btnRefresh').onclick = () => { state.sticky.clear(); load(); };
   $('btnSettings').onclick = () => {
     const show = $('setup').classList.toggle('hidden') === false;
     $('btnSettings').classList.toggle('on', show);
