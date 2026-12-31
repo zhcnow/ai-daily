@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612312153">
+<meta name="build" content="202612312156">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
-<title>AI 每日看板</title>
+<title>Tony 每日看板</title>
 <link rel="icon" href="favicon.ico?v=2" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="manifest" href="manifest.webmanifest?v=2">
+<link rel="manifest" href="manifest.webmanifest?v=3">
 <meta name="theme-color" content="#16161b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="AI Daily">
-<meta name="application-name" content="Tony AI Daily">
+<meta name="apple-mobile-web-app-title" content="Tony 每日看板">
+<meta name="application-name" content="Tony 每日看板">
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --text: #1d2430; --muted: #6b7280; --line: #e5e7eb;
@@ -255,7 +255,7 @@
   .trips { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px 8px; box-shadow: var(--shadow); }
   .tripshead { margin: 2px 4px 4px; font-size: 15px; }
   .tripshead span { font-size: 12px; color: var(--muted); font-weight: 500; }
-  @media (min-width: 900px) { #tripsList { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 16px; align-items: start; } }
+  @media (min-width: 900px) { .tripflat { max-width: 980px; } }
   .trip { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; border-bottom: 1px solid var(--line); }
   .tripgrp .trip:last-child { border-bottom: none; }
   .trip .ti { flex: none; width: 20px; text-align: center; }
@@ -267,6 +267,8 @@
   .trip.cancelled .tt { text-decoration: line-through; }
   .trip .livebadge { color: #16a34a; font-size: 12px; }
   .trip .tent { color: var(--high); font-size: 12px; }
+  .trip.gap { background: color-mix(in srgb, var(--high) 9%, transparent); border-radius: 8px; border-bottom-color: transparent; margin: 2px 0; }
+  .trip .gapbadge { color: #fff; background: var(--high); border-radius: 6px; padding: 0 6px; font-size: 12px; }
   .trip .refcode { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 6px; margin-left: 4px; border-radius: 6px; background: var(--chip); color: var(--text); letter-spacing: .03em; }
   .trip .quick { flex: none; padding: 0 7px; font-size: 12px; line-height: 20px; border-radius: 6px; color: var(--muted); }
 </style>
@@ -275,7 +277,7 @@
 
 <!-- 登录 / 首次开通 -->
 <div id="login" class="card hidden">
-  <h1>AI 每日看板</h1>
+  <h1>Tony 每日看板</h1>
   <div class="note" id="loginNote">只有看板主人能登录。</div>
   <form id="claimForm" class="hidden">
     <label for="claimCode">一次性开通码</label>
@@ -299,7 +301,7 @@
 <!-- 看板 -->
 <div id="app" class="wrap hidden">
   <header class="top">
-    <h1>AI 每日看板</h1>
+    <h1>Tony 每日看板</h1>
     <span class="stats">
       <button class="stat" data-go="unread" title="只看未读"><b id="cUnread">0</b>未读</button>
       <button class="stat u" data-go="urgent" title="只看需要你处理的"><b id="cUrgent">0</b>要处理</button>
@@ -608,6 +610,67 @@
     catch (e) { $('meMsg').textContent = errText(e); }
   });
 
+  // ---------- 行程空档：没订住宿的晚上、没订交通的路段 ----------
+  const CITY = [
+    [/^(YVR|温哥华|vancouver|列治文|richmond|burnaby|surrey)/i, '温哥华'], [/^(MAO|马瑙斯|manaus)/i, '马瑙斯'],
+    [/^(PTY|巴拿马)/i, '巴拿马城'], [/^(ORD|芝加哥|chicago)/i, '芝加哥'],
+    [/^(HKG|香港|hong ?kong|深圳|shenzhen|SZX)/i, '香港/深圳'], [/^(KWL|桂林|guilin)/i, '桂林'],
+  ];
+  const HOME = '温哥华';
+  const cityOf = (p) => { if (!p) return null; const t = String(p).trim(); for (const [re, c] of CITY) if (re.test(t)) return c; return t; };
+  const tzOffsetMs = (ms, tz) => {
+    const d = new Date(ms), parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]));
+    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - Math.floor(ms / 1000) * 1000;
+  };
+  const at2am = (y, m, d, tz) => { const g = Date.UTC(y, m, d, 2); try { return g - tzOffsetMs(g, tz); } catch { return g; } };
+  function findGaps(rows, now) {
+    const list = rows.filter(r => r.status !== 'cancelled').map(r => ({ ...r, s: new Date(r.start_at).getTime(), e: new Date(r.end_at || r.start_at).getTime() }))
+      .sort((a, b) => a.s - b.s);
+    if (!list.length) return [];
+    const moves = list.filter(r => ['flight', 'train', 'car'].includes(r.kind));
+    const stays = list.filter(r => ['hotel', 'event'].includes(r.kind));
+    const gaps = [];
+    // 1) 交通：上一站结束的城市和下一站开始的城市不一样，中间又没有交通
+    let here = null, hereTz = null, hereFrom = null;
+    for (const r of list) {
+      const from = cityOf(r.start_place);
+      if (here && from && from !== here && r.e >= now) {
+        gaps.push({ t: r.s - 1, title: `${here} → ${from} 之间没有交通记录`, detail: `${hereFrom ? hereFrom + ' 之后、' : ''}「${r.title}」之前，需要订从${here}到${from}的交通` });
+      } else if (here && !from && ['flight', 'train', 'car'].includes(r.kind) && r.e >= now && r.status === 'tentative') {
+        gaps.push({ t: r.s - 1, title: `从${here}出发的交通还没订`, detail: `「${r.title}」日期和机票都还没定` });
+      }
+      const to = ['flight', 'train', 'car'].includes(r.kind) ? cityOf(r.end_place) : from;
+      if (to) { here = to; hereTz = r.end_tz || r.start_tz || hereTz; hereFrom = r.title; }
+    }
+    // 2) 住宿：每晚凌晨 2 点在哪儿？不在家、不在飞机上、没有酒店/活动覆盖，就是空档
+    const firstT = Math.max(now, list[0].s), lastT = Math.max(...list.map(r => r.e), ...list.map(r => r.s));
+    let pos = null, tz = list[0].start_tz || 'UTC', run = null;
+    const posAt = (t) => { let c = null, z = tz;
+      for (const r of list) { if (r.s > t) break;
+        if (['flight', 'train', 'car'].includes(r.kind)) { if (r.e <= t && r.end_place) { c = cityOf(r.end_place); z = r.end_tz || z; } }
+        else if (r.start_place) { c = cityOf(r.start_place); z = r.start_tz || z; } }
+      return [c, z]; };
+    const flush = () => { if (run && run.n > 0) gaps.push({ t: run.t, title: `${run.city || '这段时间'}：${run.label} 共 ${run.n} 晚没有住宿记录`, detail: run.n === 1 ? '这一晚还没订酒店' : '这几晚还没订酒店（如果住家里或朋友家可以不管）' }); run = null; };
+    let d = new Date(firstT);
+    for (let i = 0; i < 120; i++) {
+      [pos, tz] = posAt(d.getTime());
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d).split('-').map(Number);
+      const t = at2am(parts[0], parts[1] - 1, parts[2] + 1, tz);   // 当晚过夜的时刻（第二天凌晨 2 点）
+      if (t > lastT) break;
+      const [p2] = posAt(t);
+      const covered = p2 === HOME || stays.some(r => r.s <= t && t < r.e) || moves.some(r => r.s <= t && t <= r.e);
+      const night = new Date(t - 6 * 3600e3).toLocaleDateString('zh-CN', { timeZone: tz, month: 'numeric', day: 'numeric' });
+      if (!covered && t >= now) {
+        if (run && run.city === p2) { run.n++; run.label = `${run.first} – ${night}`; }
+        else { flush(); run = { t: t - 6 * 3600e3, city: p2, n: 1, first: night, label: night }; }
+      } else flush();
+      d = new Date(t + 12 * 3600e3);
+    }
+    flush();
+    return gaps;
+  }
+
   // ---------- 行程 ----------
   const TRIP_ICON = { flight: '✈️', hotel: '🏨', train: '🚄', car: '🚗', event: '📍', other: '🗓️' };
   const fmtLocal = (iso, tz, withDate = true) => {
@@ -626,9 +689,7 @@
       const next = upcoming.find(r => r.status !== 'cancelled' && new Date(r.start_at).getTime() > now);
       $('tripsSub').textContent = rows.length ? ` · ${upcoming.length} 项还没结束` + (next ? ` · 下一个：${fmtLocal(next.start_at, next.start_tz)} ${next.title}` : '') : '';
       if (!rows.length) { $('tripsList').innerHTML = '<div class="empty small">还没有行程。agent 推送时加上 "type":"trip" 就会出现在这里。</div>'; return; }
-      const groups = new Map();
-      rows.forEach(r => { const k = r.trip || '其他'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
-      $('tripsList').innerHTML = [...groups].map(([g, list]) => `<div class="tripgrp"><h3 class="grouph">${esc(g)}</h3>${list.map(r => {
+      const tripRow = (r) => {
         const ended = new Date(r.end_at || r.start_at).getTime() < now;
         const live = !ended && new Date(r.start_at).getTime() <= now;
         const sameDay = r.end_at && dayOf(r.start_at, r.start_tz) === dayOf(r.end_at, r.end_tz || r.start_tz);
@@ -642,7 +703,18 @@
           <div class="tb"><div class="tt">${live ? '<b class="livebadge">进行中</b> ' : ''}${r.status === 'tentative' ? '<b class="tent">待定</b> ' : ''}${r.status === 'cancelled' ? '<b class="tent">已取消</b> ' : ''}${esc(r.title)}${r.ref ? ` <button class="refcode" data-copy="${esc(r.ref.replace(/^[^A-Za-z0-9]*\s/, ''))}" title="点一下复制">${esc(r.ref)}</button>` : ''}</div>
             <div class="tm">${esc(when)}${places && r.kind !== 'hotel' ? ` · ${esc(places)}` : (r.kind === 'hotel' && r.start_place ? ` · ${esc(r.start_place)}` : '')}${r.note ? ` · ${esc(r.note)}` : ''} ${link}</div></div>
           <button class="quick" data-trip-del="${r.id}" title="从行程里删掉">×</button></div>`;
-      }).join('')}</div>`).join('');
+      };
+      const gaps = findGaps(rows, now);
+      $('tripsSub').textContent += gaps.length ? ` · ${gaps.length} 个空档` : '';
+      const entries = [...rows.map(r => ({ t: new Date(r.start_at).getTime(), r })), ...gaps.map(g => ({ t: g.t, g }))].sort((a, b) => a.t - b.t);
+      let lastTrip = null;
+      $('tripsList').innerHTML = '<div class="tripflat">' + entries.map(e => {
+        if (e.g) return `<div class="trip gap"><span class="ti">⚠️</span><div class="tb"><div class="tt"><b class="gapbadge">空档</b> ${esc(e.g.title)}</div><div class="tm">${esc(e.g.detail)}</div></div></div>`;
+        const k = e.r.trip || '';
+        const head = k && k !== lastTrip ? `<h3 class="grouph">${esc(k)}</h3>` : '';
+        lastTrip = k || lastTrip;
+        return head + tripRow(e.r);
+      }).join('') + '</div>';
     } catch (e) { $('tripsList').innerHTML = `<div class="empty small">${esc(errText(e))}</div>`; }
   }
   $('tripsList').addEventListener('click', async (ev) => {
@@ -699,7 +771,7 @@
   function render() {
     const c = state.counts;
     $('cUnread').textContent = c.unread ?? 0; $('cUrgent').textContent = state.view === 'inbox' ? state.items.filter(needsAttention).length : (c.urgent ?? 0); $('cInbox').textContent = c.inbox ?? 0;
-    document.title = (c.unread ? `(${c.unread}) ` : '') + 'AI 每日看板';
+    document.title = (c.unread ? `(${c.unread}) ` : '') + 'Tony 每日看板';
     document.querySelectorAll('.stat').forEach(x => x.classList.toggle('on', !!state.only && x.dataset.go === state.only));
 
     const all = state.items.filter(it => !state.agent || it.agent === state.agent);
