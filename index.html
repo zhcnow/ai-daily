@@ -79,6 +79,15 @@
   .item a { color: var(--accent); }
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
   .panel { padding: 16px; margin: 12px 0; }
+  /* 访客：只读，藏掉所有改动和设置 */
+  .guestbar { display: none; }
+  body.guest .guestbar { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #9a6700; background: #fff8e1; border: 1px solid #f0d48a; border-radius: 999px; padding: 3px 4px 3px 10px; }
+  body.guest .guestbar button { font-size: 12px; padding: 2px 8px; }
+  body.guest #btnSettings, body.guest #setup, body.guest #btnReadAll, body.guest .quick, body.guest .acts,
+  body.guest [data-trip-del] { display: none !important; }
+  .codebox { background: #f6f8fa; border: 1px dashed #c9d1d9; border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .codebox .code { font: 600 17px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 1px; margin-right: 8px; }
+  .codebox .cl { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
   .panel h3 { margin: 0 0 10px; font-size: 16px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
   .row > input { flex: 1; width: auto; min-width: 180px; }
@@ -310,6 +319,7 @@
     <input type="search" id="q" placeholder="搜索标题、内容、标签">
     <span class="sub" id="updated"></span>
     <button id="btnRefresh" class="icon" title="刷新">⟳</button>
+    <span class="guestbar" id="guestBar">访客 · 只能看<span id="guestExp"></span><button id="btnGuestOut">退出</button></span>
     <button id="btnSettings" class="icon gear" title="设置：Agent 钥匙、接入说明、账户、自动刷新">⚙ 设置</button>
   </header>
 
@@ -348,6 +358,7 @@
       <button id="btnAgents">Agent 钥匙</button>
       <button id="btnHelp">接入说明</button>
       <button id="btnMe">账户</button>
+      <button id="btnGuests">访客临时密码</button>
       <label class="note" for="refreshSel" style="margin-left:8px">自动刷新</label>
       <select id="refreshSel" style="width:auto">
         <option value="1">每 1 分钟</option>
@@ -399,6 +410,21 @@
     <pre id="curlEx"></pre>
     <p class="note">Python（不用装任何包）：</p>
     <pre id="pyEx"></pre>
+  </div>
+
+  <!-- 访客临时密码 -->
+  <div id="guestsPanel" class="card panel hidden">
+    <h3>访客临时密码</h3>
+    <div class="note">给别人临时看这个看板用。访客在登录页把临时密码填进密码框就能进；只能看，不能标已读、处理、删除，也打不开设置。行程里的预订码、票号、备注和邮件链接，访客都看不到。到期自动失效，也可以随时作废。</div>
+    <div class="row">
+      <select id="gCount" style="width:auto"><option value="1">1 个</option><option value="2">2 个</option><option value="3">3 个</option><option value="5" selected>5 个</option><option value="10">10 个</option></select>
+      <select id="gDays" style="width:auto"><option value="1">1 天有效</option><option value="2" selected>2 天有效</option><option value="3">3 天有效</option><option value="7">7 天有效</option><option value="14">14 天有效</option><option value="30">30 天有效</option></select>
+      <input id="gLabel" placeholder="备注（可不填，比如给谁）" style="max-width:220px">
+      <button id="btnGuestCreate" class="primary">生成</button>
+    </div>
+    <div id="gNew"></div>
+    <table><thead><tr><th>密码末 4 位</th><th>备注</th><th>到期</th><th>用过</th><th></th></tr></thead><tbody id="gRows"></tbody></table>
+    <div class="msg" id="gMsg"></div>
   </div>
 
   <!-- 账户 -->
@@ -499,7 +525,7 @@
 
   // ---------- 登录 ----------
   function signOutLocal() {
-    session = ''; localStorage.removeItem(SKEY);
+    session = ''; localStorage.removeItem(SKEY); applyViewer(null);
     $('app').classList.add('hidden'); showLogin();
   }
   const deviceLabel = () => {
@@ -734,6 +760,7 @@
     if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
     return d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) + ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
   }
+  const shortT = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const fullTime = (iso) => new Date(iso).toLocaleString('zh-CN', { hour12: false });
   function dayKey(iso) {
     const d = new Date(iso); const t = new Date(); t.setHours(0, 0, 0, 0);
@@ -747,6 +774,7 @@
     try {
       const d = await rpc('ad_list', { p_session: session, p_view: state.view, p_limit: 500 });
       state.items = d.items || []; state.counts = d.counts || {};
+      applyViewer(d.viewer);
       lastLoad = Date.now();
       $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
         + (refreshMin ? ` · 每 ${refreshMin} 分钟自动刷新` : ' · 自动刷新已关');
@@ -894,7 +922,7 @@
     if (act === 'toggle') {
       state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
       if (it && !state.sticky.has(id)) state.sticky.set(id, needsAttention(it));
-      if (it && !it.read_at) { it.read_at = new Date().toISOString(); render(); keepPlace(anchor); mark([id], 'read', anchor); return; }
+      if (it && !it.read_at && !state.guest) { it.read_at = new Date().toISOString(); render(); keepPlace(anchor); mark([id], 'read', anchor); return; }
       render(); keepPlace(anchor); return;
     }
     if (act === 'delete' && !confirm('删除这条消息？删除后找不回来。')) return;
@@ -947,11 +975,11 @@
   };
 
   // ---------- 面板 ----------
-  const panels = { btnAgents: 'agentsPanel', btnHelp: 'helpPanel', btnMe: 'mePanel' };
+  const panels = { btnAgents: 'agentsPanel', btnHelp: 'helpPanel', btnMe: 'mePanel', btnGuests: 'guestsPanel' };
   Object.entries(panels).forEach(([b, p]) => $(b).onclick = () => {
     const show = $(p).classList.contains('hidden');
     Object.values(panels).forEach(x => $(x).classList.add('hidden'));
-    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); if (p === 'mePanel') { loadDevices(); loadPasskeys(); } }
+    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); if (p === 'mePanel') { loadDevices(); loadPasskeys(); } if (p === 'guestsPanel') { $('gNew').innerHTML = ''; loadGuests(); } }
   });
 
   async function loadDevices() {
@@ -1047,6 +1075,47 @@
       $('meMsg').innerHTML = '<span class="ok">密码已改好。</span>';
     } catch (e) { $('meMsg').textContent = errText(e); }
   };
+  $('btnGuestOut').onclick = async () => { try { await rpc('ad_logout', { p_session: session, p_all: false }); } catch {} signOutLocal(); };
+  function applyViewer(v) {
+    state.guest = !!(v && v.role === 'guest');
+    document.body.classList.toggle('guest', state.guest);
+    $('guestExp').textContent = state.guest && v.expires_at ? ` · ${shortT(v.expires_at)} 到期` : '';
+    if (state.guest) { $('setup').classList.add('hidden'); }
+  }
+
+  // ---------- 访客临时密码 ----------
+  $('btnGuestCreate').onclick = async () => {
+    $('gMsg').textContent = '';
+    try {
+      const rows = await rpc('ad_guest_create', { p_session: session, p_days: Number($('gDays').value), p_count: Number($('gCount').value), p_label: $('gLabel').value });
+      $('gNew').innerHTML = `<div class="codebox"><div class="note"><b>这些密码只显示这一次</b>，关掉或刷新就看不到了，现在就复制发给对方。到期：${esc(shortT(rows[0].expires_at))}</div>
+        ${rows.map(r => `<div class="cl"><span class="code">${esc(r.code)}</span><button data-copy="${esc(r.code)}">复制</button></div>`).join('')}
+        ${rows.length > 1 ? `<div class="cl"><button data-copy="${esc(rows.map(r => r.code).join('\n'))}">全部复制</button></div>` : ''}</div>`;
+      $('gLabel').value = '';
+      loadGuests();
+    } catch (e) { $('gMsg').textContent = errText(e); }
+  };
+  $('gNew').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); const t = b.textContent; b.textContent = '已复制'; setTimeout(() => b.textContent = t, 1200); } catch { alert('复制失败，请长按密码手动复制'); }
+  });
+  async function loadGuests() {
+    try {
+      const rows = await rpc('ad_guests_list', { p_session: session });
+      $('gRows').innerHTML = rows.length ? rows.map(r => `<tr style="${r.active ? '' : 'opacity:.5'}">
+        <td>••••${esc(r.hint || '')}</td><td>${esc(r.label || '')}</td>
+        <td>${r.revoked_at ? '已作废' : r.active ? esc(shortT(r.expires_at)) : '已过期'}</td>
+        <td>${r.uses ? `${r.uses} 次${r.devices ? ` · ${r.devices} 台在线` : ''}` : '还没用'}</td>
+        <td>${r.active ? `<button class="danger" data-grevoke="${esc(r.id)}">作废</button>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="note">还没有生成过。</td></tr>';
+    } catch (e) { $('gMsg').textContent = errText(e); }
+  }
+  $('gRows').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-grevoke]'); if (!b) return;
+    if (!confirm('作废这个临时密码？用它登录的人会马上被退出。')) return;
+    try { await rpc('ad_guest_revoke', { p_session: session, p_id: b.dataset.grevoke }); loadGuests(); } catch (e) { $('gMsg').textContent = errText(e); }
+  });
+
   $('btnLogout').onclick = async () => { try { await rpc('ad_logout', { p_session: session, p_all: false }); } catch {} signOutLocal(); };
   $('btnLogoutAll').onclick = async () => {
     if (!confirm('退出所有设备上的看板登录？')) return;
