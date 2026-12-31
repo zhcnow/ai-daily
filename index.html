@@ -203,6 +203,17 @@
       <button id="btnAgents">Agent 钥匙</button>
       <button id="btnHelp">接入说明</button>
       <button id="btnMe">账户</button>
+      <label class="note" for="refreshSel" style="margin-left:8px">自动刷新</label>
+      <select id="refreshSel" style="width:auto">
+        <option value="1">每 1 分钟</option>
+        <option value="2">每 2 分钟</option>
+        <option value="5">每 5 分钟</option>
+        <option value="10">每 10 分钟</option>
+        <option value="15">每 15 分钟</option>
+        <option value="30">每 30 分钟</option>
+        <option value="60">每 60 分钟</option>
+        <option value="0">不自动刷新</option>
+      </select>
     </div>
   <!-- Agent 钥匙 -->
   <div id="agentsPanel" class="card panel hidden">
@@ -395,7 +406,9 @@
     try {
       const d = await rpc('ad_list', { p_session: session, p_view: state.view, p_limit: 500 });
       state.items = d.items || []; state.counts = d.counts || {};
-      $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+      lastLoad = Date.now();
+      $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        + (refreshMin ? ` · 每 ${refreshMin} 分钟自动刷新` : ' · 自动刷新已关');
       render();
     } catch (e) { if (e.message !== 'not_signed_in') $('list').innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
   }
@@ -641,8 +654,25 @@
   };
 
   // ---------- 启动 ----------
-  setInterval(() => { if (session && !document.hidden) load(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && session) load(); });
+  // 自动刷新：默认 5 分钟，可在最下面「设置」里改，记在这台设备上
+  const RKEY = 'aidaily.refreshMin';
+  let refreshMin = Number(localStorage.getItem(RKEY) ?? 5);
+  if (![0, 1, 2, 5, 10, 15, 30, 60].includes(refreshMin)) refreshMin = 5;
+  let timer = null, lastLoad = 0;
+  const refreshNow = () => { if (session) { lastLoad = Date.now(); load(); } };
+  function schedule() {
+    if (timer) clearInterval(timer);
+    timer = refreshMin ? setInterval(() => { if (!document.hidden) refreshNow(); }, refreshMin * 60000) : null;
+  }
+  $('refreshSel').value = String(refreshMin);
+  $('refreshSel').onchange = () => {
+    refreshMin = Number($('refreshSel').value); localStorage.setItem(RKEY, String(refreshMin)); schedule();
+  };
+  schedule();
+  // 切回这个窗口时也刷新一次（10 秒内不重复）
+  const onBack = () => { if (!document.hidden && Date.now() - lastLoad > 10000) refreshNow(); };
+  document.addEventListener('visibilitychange', onBack);
+  window.addEventListener('focus', onBack);
   if (session) { $('app').classList.remove('hidden'); load(); } else { showLogin(); }
 })();
 </script>
