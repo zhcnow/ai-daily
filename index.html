@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612311852">
+<meta name="build" content="202612311905">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
@@ -98,6 +98,7 @@
   .hidden { display: none !important; }
   #login label.remember { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 13px; margin-top: 12px; }
   #login label.remember input { width: auto; margin-top: 3px; }
+  #login #btnPasskeyLogin { margin-top: 8px; }
   .newtoken { border: 2px solid var(--accent); }
   details summary { cursor: pointer; font-weight: 600; }
   .setup { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -271,6 +272,7 @@
     <input id="loginPw" type="password" autocomplete="current-password">
     <label class="remember"><input type="checkbox" id="loginRemember" checked> 记住这台设备（180 天内不用再输密码，每次打开自动顺延）</label>
     <button class="primary" type="submit">登录</button>
+    <button type="button" id="btnPasskeyLogin" class="hidden">用 Face ID / 指纹登录</button>
   </form>
   <div class="msg" id="loginMsg"></div>
 </div>
@@ -375,6 +377,10 @@
       <input id="newPw" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位）">
       <button id="btnChangePw">改密码</button></div>
     <div class="note">改密码后，其他设备上的登录都会退出。</div>
+    <h3 style="margin-top:14px">Face ID / 指纹登录</h3>
+    <div class="note">在这台设备上加一次，以后登录页点「用 Face ID / 指纹登录」就行，不用输密码。用 iCloud 钥匙串的话，同一个 Apple ID 的 iPhone、iPad、Mac 都能用。密码一直可以用。</div>
+    <div class="row"><button id="btnAddPasskey" class="primary">添加 Face ID / 指纹</button><span class="note" id="pkNote"></span></div>
+    <table><thead><tr><th>名字</th><th>添加时间</th><th>最近使用</th><th></th></tr></thead><tbody id="pkRows"></tbody></table>
     <h3 style="margin-top:14px">登录的设备</h3>
     <div class="note">勾了「记住这台设备」的，180 天内打开不用输密码，每次用自动顺延；没勾的 1 天后要重新输。丢了手机就在这里让它退出。</div>
     <div class="row"><button id="btnRememberMe" class="primary">记住这台设备</button><span class="note" id="rememberNote"></span></div>
@@ -456,7 +462,7 @@
   const ERR = {
     bad_password: '密码不对。', bad_code: '开通码不对或已过期。', already_set: '已经设过密码了，请直接登录。',
     password_too_short: '密码至少 10 位。', too_many_tries: '错误次数太多，请 15 分钟后再试。',
-    not_signed_in: '登录已过期，请重新登录。', bad_name: '名字要 1 到 40 个字。', too_many_agents: '钥匙太多了（最多 30 把），先作废几把。',
+    not_signed_in: '登录已过期，请重新登录。', unknown_passkey: '这把 Face ID 不在看板里（可能被删了），请用密码登录后重新添加。', not_verified: 'Face ID 验证没通过，请再试一次或用密码登录。', bad_name: '名字要 1 到 40 个字。', too_many_agents: '钥匙太多了（最多 30 把），先作废几把。',
   };
   const errText = (e) => ERR[e.message] || ('出错了：' + e.message);
 
@@ -506,6 +512,72 @@
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
     load();
   }
+
+  // ---------- Face ID / 通行密钥 ----------
+  const PK = SUPA + '/functions/v1/ad-passkey';
+  const hasPasskey = !!(window.PublicKeyCredential && navigator.credentials);
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer; };
+  async function pk(body) {
+    const r = await fetch(PK, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    return d;
+  }
+  const pkErr = (e) => e && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? '已取消。' : (ERR[e.message] || ('出错了：' + (e.message || e)));
+  async function addPasskey() {
+    $('pkNote').textContent = '';
+    try {
+      const { options: o } = await pk({ action: 'reg-options', session });
+      const cred = await navigator.credentials.create({ publicKey: {
+        ...o, challenge: unb64u(o.challenge), user: { ...o.user, id: unb64u(o.user.id) },
+        excludeCredentials: (o.excludeCredentials || []).map(c => ({ ...c, id: unb64u(c.id) })) } });
+      const r = cred.response;
+      await pk({ action: 'reg-verify', session, label: deviceLabel(), response: {
+        id: cred.id, rawId: b64u(cred.rawId), type: cred.type,
+        response: { clientDataJSON: b64u(r.clientDataJSON), attestationObject: b64u(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] },
+        clientExtensionResults: cred.getClientExtensionResults(), authenticatorAttachment: cred.authenticatorAttachment || undefined } });
+      $('pkNote').innerHTML = '<span class="ok">加好了。以后登录页点「用 Face ID / 指纹登录」。</span>';
+      loadPasskeys();
+    } catch (e) {
+      $('pkNote').textContent = e && e.name === 'InvalidStateError' ? '这台设备已经加过了。' : pkErr(e);
+    }
+  }
+  async function passkeyLogin() {
+    $('loginMsg').textContent = '';
+    try {
+      const { options: o } = await pk({ action: 'login-options' });
+      const cred = await navigator.credentials.get({ publicKey: {
+        ...o, challenge: unb64u(o.challenge), allowCredentials: (o.allowCredentials || []).map(c => ({ ...c, id: unb64u(c.id) })) } });
+      const r = cred.response;
+      const d = await pk({ action: 'login-verify', label: deviceLabel(), response: {
+        id: cred.id, rawId: b64u(cred.rawId), type: cred.type,
+        response: { clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature),
+                    userHandle: r.userHandle ? b64u(r.userHandle) : undefined },
+        clientExtensionResults: cred.getClientExtensionResults(), authenticatorAttachment: cred.authenticatorAttachment || undefined } });
+      if (d.session) startSession(d.session); else $('loginMsg').textContent = ERR[d.error] || d.error;
+    } catch (e) { $('loginMsg').textContent = pkErr(e); }
+  }
+  async function loadPasskeys() {
+    if (!hasPasskey) { $('btnAddPasskey').disabled = true; $('pkNote').textContent = '这个浏览器不支持 Face ID 登录。'; }
+    try {
+      const rows = await rpc('ad_passkeys_list', { p_session: session });
+      $('pkRows').innerHTML = rows.length ? rows.map(k => `<tr><td>${esc(k.label || 'Face ID')}</td>
+        <td>${esc(new Date(k.created_at).toLocaleDateString('zh-CN'))}</td>
+        <td>${k.last_used ? esc(relTime(k.last_used)) : '还没用过'}</td>
+        <td><button class="danger" data-pk="${esc(k.id)}">删除</button></td></tr>`).join('')
+        : '<tr><td colspan="4" class="note">还没加。</td></tr>';
+    } catch (e) { $('meMsg').textContent = errText(e); }
+  }
+  $('btnAddPasskey').onclick = addPasskey;
+  $('btnPasskeyLogin').onclick = passkeyLogin;
+  if (hasPasskey) $('btnPasskeyLogin').classList.remove('hidden');
+  $('pkRows').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-pk]'); if (!b) return;
+    if (!confirm('删除这个 Face ID？删除后它就不能登录看板了（手机里的通行密钥可以在「设置 → 密码」里另外删）。')) return;
+    try { await rpc('ad_passkey_delete', { p_session: session, p_id: b.dataset.pk }); loadPasskeys(); }
+    catch (e) { $('meMsg').textContent = errText(e); }
+  });
 
   // ---------- 列表 ----------
   function relTime(iso) {
@@ -721,7 +793,7 @@
   Object.entries(panels).forEach(([b, p]) => $(b).onclick = () => {
     const show = $(p).classList.contains('hidden');
     Object.values(panels).forEach(x => $(x).classList.add('hidden'));
-    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); if (p === 'mePanel') loadDevices(); }
+    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); if (p === 'mePanel') { loadDevices(); loadPasskeys(); } }
   });
 
   async function loadDevices() {
