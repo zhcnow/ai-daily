@@ -101,7 +101,51 @@
   h2.group.attn { color: var(--urgent); font-size: 14px; }
   .fb { padding: 16px; }
   .fb textarea { min-height: 70px; margin: 6px 0; }
-  /* ---------- 自适应排版 ---------- */
+
+  /* ---------- 紧凑行 + 工作/生活两区 ---------- */
+  .areas { display: flex; gap: 6px; margin-bottom: 8px; }
+  .areas button { border-radius: 10px; padding: 6px 14px; font-weight: 600; }
+  .areas button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .areas .n { font-size: 12px; font-weight: 500; opacity: .8; margin-left: 6px; }
+  .areas .n.u { color: var(--urgent); opacity: 1; font-weight: 700; }
+  .areas button.on .n.u { color: #fecaca; }
+  .board { display: grid; gap: 16px; align-items: start; }
+  .area { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px 10px; box-shadow: var(--shadow); }
+  .areahead { margin: 4px 4px 6px; font-size: 16px; display: flex; align-items: baseline; gap: 8px; }
+  .areahead span { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .grouph { font-size: 12px; color: var(--muted); margin: 10px 4px 2px; font-weight: 600; }
+  .grouph.attn { color: var(--urgent); margin-top: 4px; }
+  .attnbox { background: color-mix(in srgb, var(--urgent) 6%, transparent); border: 1px solid color-mix(in srgb, var(--urgent) 25%, var(--line)); border-radius: 10px; padding: 4px 6px; margin-bottom: 4px; }
+  .item { border-bottom: 1px solid var(--line); padding: 0; margin: 0; background: transparent; box-shadow: none; border-radius: 0; display: block; }
+  .item:last-child { border-bottom: none; }
+  .row1 { display: flex; align-items: center; gap: 8px; padding: 6px 4px; cursor: pointer; min-height: 32px; }
+  .row1:hover { background: var(--chip); border-radius: 6px; }
+  .row1 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin: 0; }
+  .row1 .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; font-size: 14px; }
+  .item.read .row1 .title { font-weight: 400; color: var(--muted); }
+  .item.read { opacity: 1; }
+  .row1 .pv { font-weight: 400; color: var(--muted); }
+  .row1 .due { flex: none; font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 6px; padding: 0 6px; }
+  .row1 .due.soon { color: var(--high); font-weight: 600; }
+  .row1 .due.over { color: #fff; background: var(--urgent); font-weight: 600; }
+  .row1 .who { flex: none; font-size: 12px; color: var(--accent); font-weight: 600; }
+  .row1 .when { flex: none; font-size: 12px; color: var(--muted); width: 64px; text-align: right; }
+  .row1 .quick { flex: none; padding: 0 7px; font-size: 12px; line-height: 20px; border-radius: 6px; color: var(--muted); }
+  .row1 .quick:hover { color: #16a34a; border-color: #16a34a; }
+  .item.open .row1 .title { white-space: normal; }
+  .detail { padding: 2px 4px 10px 20px; }
+  .detail .body { margin: 2px 0 6px; font-size: 13.5px; white-space: pre-wrap; }
+  .detail .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .detail .acts button { padding: 3px 10px; font-size: 12.5px; }
+  .empty.small { padding: 14px; font-size: 13px; }
+  @media (min-width: 900px) { .board.areas-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 699px) {
+    .row1 { gap: 6px; padding: 7px 2px; }
+    .row1 .when { display: none; }
+    .row1 .pv { display: none; }
+    .area { padding: 6px 8px 8px; }
+  }
+  /* ---------- 自适应排版（旧） ---------- */
   .grp { min-width: 0; }
   .grp h2.group { margin-top: 14px; }
   .attnpane .grp { background: color-mix(in srgb, var(--urgent) 6%, transparent); border: 1px solid color-mix(in srgb, var(--urgent) 25%, var(--line));
@@ -119,9 +163,7 @@
     .bar select { flex: 1; }
     .bar input[type=search] { flex-basis: 100%; order: 3; }
     #btnReadAll { order: 4; }
-    .item { padding: 10px 12px; margin-bottom: 6px; }
     .body { font-size: 13.5px; }
-    .acts button { padding: 4px 10px; }
     .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .chips button { white-space: nowrap; }
     table { font-size: 12.5px; }
@@ -193,6 +235,7 @@
     <input type="search" id="q" placeholder="搜索标题、内容、标签">
     <button id="btnReadAll">当前列表全部已读</button>
   </div>
+  <div class="areas" id="areaTabs"></div>
   <div class="cats" id="catTabs"></div>
   <div class="chips" id="agentChips"></div>
   <div id="list"></div>
@@ -288,7 +331,7 @@
   const PRI = { urgent: '紧急', high: '重要', normal: '一般', low: '低' };
   const PRI_ORDER = { urgent: 0, high: 1, normal: 2, low: 3 };
   let session = localStorage.getItem(SKEY) || '';
-  let state = { view: 'inbox', items: [], counts: {}, agent: '', filter: '', groupBy: localStorage.getItem('aidaily.group') || 'category', cat: '', expanded: new Set() };
+  let state = { view: 'inbox', items: [], counts: {}, agent: '', filter: '', groupBy: localStorage.getItem('aidaily.group') || 'category', cat: '', area: localStorage.getItem('aidaily.area') || '', expanded: new Set() };
 
   // ---------- 分类 ----------
   // agent 推来的 category 先按名字对上固定分类；对不上就看标题、内容里的关键词；都不像就归「其他」。
@@ -308,6 +351,10 @@
   ];
   const OTHER = { k: '其他', icon: '📌' };
   const CAT_BY_KEY = Object.fromEntries([...CATS, OTHER].map(c => [c.k, c]));
+  // 工作 / 生活 两大区
+  const WORK_CATS = new Set(['工作', '系统']);
+  const areaOf = (it) => WORK_CATS.has(catOf(it)) ? 'work' : 'life';
+  const AREAS = [{ k: 'work', name: '工作', icon: '💼' }, { k: 'life', name: '生活', icon: '🏡' }];
   function catOf(it) {
     if (it._cat) return it._cat;
     const raw = (it.category || '').trim().toLowerCase();
@@ -418,6 +465,7 @@
     return state.items.filter(it => {
       if (state.agent && it.agent !== state.agent) return false;
       if (state.cat && catOf(it) !== state.cat) return false;
+      if (state.area && areaOf(it) !== state.area) return false;
       if (state.only === 'unread' && it.read_at) return false;
       if (state.only === 'urgent' && !needsAttention(it)) return false;
       if (!q) return true;
@@ -430,7 +478,11 @@
     $('cUnread').textContent = c.unread ?? 0; $('cUrgent').textContent = state.view === 'inbox' ? state.items.filter(needsAttention).length : (c.urgent ?? 0); $('cInbox').textContent = c.inbox ?? 0;
     document.title = (c.unread ? `(${c.unread}) ` : '') + 'AI 每日看板';
 
-    const base = state.items.filter(it => !state.agent || it.agent === state.agent);
+    const all = state.items.filter(it => !state.agent || it.agent === state.agent);
+    const aTab = (k, label, list) => { const u = list.filter(i => !i.read_at).length, n = list.filter(needsAttention).length;
+      return `<button data-area="${k}" class="${state.area === k ? 'on' : ''}">${label}<span class="n">${list.length}</span>${n ? `<span class="n u">${n} 要处理</span>` : (u ? `<span class="n">${u} 未读</span>` : '')}</button>`; };
+    $('areaTabs').innerHTML = aTab('', '全部', all) + AREAS.map(a => aTab(a.k, `${a.icon} ${a.name}`, all.filter(i => areaOf(i) === a.k))).join('');
+    const base = all.filter(it => !state.area || areaOf(it) === state.area);
     const catCount = {}, catUnread = {};
     base.forEach(it => { const k = catOf(it); catCount[k] = (catCount[k] || 0) + 1; if (!it.read_at) catUnread[k] = (catUnread[k] || 0) + 1; });
     const unreadAll = base.filter(i => !i.read_at).length;
@@ -450,32 +502,36 @@
         ? '没有待处理的消息。在「Agent 钥匙」里给 agent 生成钥匙，它们推的消息会出现在这里。' : '没有符合条件的消息。'}</div>`;
       return;
     }
-    const groups = new Map();
-    const add = (k, it) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); };
-    const attn = items.filter(needsAttention).sort(attnSort);
-    if (attn.length) groups.set('⚡ 需要你处理', attn);
-    const rest = items.filter(it => !needsAttention(it));
-    if (state.groupBy === 'category') {
-      const order = [...CATS, OTHER].map(c => c.k);
-      const sorted = [...rest].sort((a, b) => order.indexOf(catOf(a)) - order.indexOf(catOf(b))
-        || (!!a.read_at - !!b.read_at) || PRI_ORDER[a.priority] - PRI_ORDER[b.priority]
-        || new Date(b.created_at) - new Date(a.created_at));
-      sorted.forEach(it => { const c = CAT_BY_KEY[catOf(it)]; add(`${c.icon} ${c.k}`, it); });
-    } else if (state.groupBy === 'agent') {
-      rest.forEach(it => add(it.agent, it));
-    } else if (state.groupBy === 'priority') {
-      [...rest].sort((a, b) => PRI_ORDER[a.priority] - PRI_ORDER[b.priority]).forEach(it => add(PRI[it.priority], it));
-    } else {
-      rest.forEach(it => add(dayKey(it.created_at), it));
-    }
-    // 排版：「需要你处理」单独一栏（电脑上在左侧固定），其余分组放进自适应网格（手机 1 列、iPad 2 列、电脑 2~3 列）
-    const sec = (g, list, cls = '') => `<section class="grp ${cls}"><h2 class="group ${cls === 'attn' ? 'attn' : ''}">${esc(g)} · ${list.length}</h2>${list.map(itemHtml).join('')}</section>`;
-    let attnHtml = '', restHtml = '';
-    for (const [g, list] of groups) {
-      if (g.includes('需要你处理')) attnHtml = sec(g, list, 'attn');
-      else restHtml += sec(g, list);
-    }
-    $('list').innerHTML = `<div class="board ${attnHtml ? 'has-attn' : ''}">${attnHtml ? `<aside class="attnpane">${attnHtml}</aside>` : ''}<div class="groups">${restHtml}</div></div>`;
+    // 每个大区（工作 / 生活）一栏：先「需要你处理」，再按所选方式分组
+    const groupRest = (rest) => {
+      const groups = new Map();
+      const add = (k, it) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); };
+      if (state.groupBy === 'category') {
+        const order = [...CATS, OTHER].map(c => c.k);
+        [...rest].sort((a, b) => order.indexOf(catOf(a)) - order.indexOf(catOf(b))
+          || (!!a.read_at - !!b.read_at) || PRI_ORDER[a.priority] - PRI_ORDER[b.priority]
+          || new Date(b.created_at) - new Date(a.created_at))
+          .forEach(it => { const c = CAT_BY_KEY[catOf(it)]; add(`${c.icon} ${c.k}`, it); });
+      } else if (state.groupBy === 'agent') {
+        rest.forEach(it => add(it.agent, it));
+      } else if (state.groupBy === 'priority') {
+        [...rest].sort((a, b) => PRI_ORDER[a.priority] - PRI_ORDER[b.priority]).forEach(it => add(PRI[it.priority], it));
+      } else {
+        rest.forEach(it => add(dayKey(it.created_at), it));
+      }
+      return groups;
+    };
+    const areaHtml = (a, list) => {
+      const attn = list.filter(needsAttention).sort(attnSort);
+      const rest = list.filter(it => !needsAttention(it));
+      let h = `<section class="area"><h2 class="areahead">${a.icon} ${a.name}<span>${list.length} 条 · ${list.filter(i => !i.read_at).length} 未读</span></h2>`;
+      if (attn.length) h += `<div class="attnbox"><h3 class="grouph attn">⚡ 需要你处理 · ${attn.length}</h3>${attn.map(itemHtml).join('')}</div>`;
+      for (const [g, l] of groupRest(rest)) h += `<h3 class="grouph">${esc(g)} · ${l.length}</h3><div class="rows">${l.map(itemHtml).join('')}</div>`;
+      if (!list.length) h += `<div class="empty small">没有消息</div>`;
+      return h + `</section>`;
+    };
+    const shown = state.area ? AREAS.filter(a => a.k === state.area) : AREAS;
+    $('list').innerHTML = `<div class="board areas-${shown.length}">${shown.map(a => areaHtml(a, items.filter(i => areaOf(i) === a.k))).join('')}</div>`;
   }
 
   // 需要你处理：没处理完、没读过，且（紧急 / 重要 / 有截止时间）。有截止的按最近的排前面。
@@ -487,36 +543,51 @@
     return (da - db) || (PRI_ORDER[a.priority] - PRI_ORDER[b.priority]) || (new Date(b.created_at) - new Date(a.created_at));
   }
 
+  function shortDue(iso) {
+    const d = new Date(iso), now = new Date(), diff = (d - now) / 3600000;
+    const t = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    const day = d.toDateString() === now.toDateString() ? '今天' :
+      (new Date(now.getTime() + 86400000).toDateString() === d.toDateString() ? '明天' : `${d.getMonth() + 1}/${d.getDate()}`);
+    return { text: `${day} ${t}`, over: diff < 0, soon: diff >= 0 && diff < 24 };
+  }
+  // 紧凑的一行：点标题展开看详情和操作
   function itemHtml(it) {
     const open = state.expanded.has(it.id);
-    const due = it.due_at ? `<span class="${new Date(it.due_at) < new Date() ? 'pl-urgent' : ''}">截止 ${esc(fullTime(it.due_at))}</span>` : '';
-    const link = it.url && /^https?:\/\//i.test(it.url) ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow">打开原文</a>` : '';
-    const edited = it.updated_at && it.updated_at !== it.created_at ? `<span title="${esc(fullTime(it.updated_at))}">已更新</span>` : '';
-    return `<div class="card item ${it.read_at ? 'read' : ''}" data-id="${it.id}">
-      <div class="dot p-${esc(it.priority)}" title="${esc(PRI[it.priority])}"></div>
-      <div>
-        <div class="title" data-act="toggle">${esc(it.title)}</div>
+    const due = it.due_at ? shortDue(it.due_at) : null;
+    const link = it.url && /^https?:\/\//i.test(it.url) ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer nofollow">打开原文 ↗</a>` : '';
+    const hot = it.priority === 'urgent' || it.priority === 'high';
+    const preview = it.body ? esc(it.body.replace(/\s+/g, ' ').slice(0, 80)) : '';
+    return `<div class="item ${it.read_at ? 'read' : ''} ${open ? 'open' : ''}" data-id="${it.id}">
+      <div class="row1" data-act="toggle">
+        <span class="dot p-${esc(it.priority)}" title="${esc(PRI[it.priority])}"></span>
+        <span class="title">${hot ? `<b class="pl-${esc(it.priority)}">${esc(PRI[it.priority])}</b> ` : ''}${esc(it.title)}${!open && preview ? `<span class="pv"> — ${preview}</span>` : ''}</span>
+        ${due ? `<span class="due ${due.over ? 'over' : due.soon ? 'soon' : ''}">⏰ ${esc(due.text)}</span>` : ''}
+        <span class="who">${esc(it.agent)}</span>
+        <span class="when" title="${esc(fullTime(it.created_at))}">${esc(relTime(it.created_at))}</span>
+        ${it.done_at ? '' : `<button class="quick" data-act="done" title="处理完">✓</button>`}
+      </div>
+      ${open ? `<div class="detail">
+        ${it.body ? `<div class="body">${esc(it.body)}</div>` : ''}
         <div class="meta">
-          <span class="agent">${esc(it.agent)}</span>
-          ${it.priority === 'urgent' || it.priority === 'high' ? `<span class="pri-label pl-${esc(it.priority)}">${esc(PRI[it.priority])}</span>` : ''}
           <span class="catlabel">${esc(CAT_BY_KEY[catOf(it)].icon + ' ' + catOf(it))}</span>
           ${it.category && it.category !== catOf(it) ? `<span>${esc(it.category)}</span>` : ''}
-          <span title="${esc(fullTime(it.created_at))}">${esc(relTime(it.created_at))}</span>
-          ${edited}${due}
+          <span>${esc(fullTime(it.created_at))}</span>
+          ${it.updated_at && it.updated_at !== it.created_at ? `<span>更新于 ${esc(fullTime(it.updated_at))}</span>` : ''}
+          ${due ? `<span>截止 ${esc(fullTime(it.due_at))}</span>` : ''}
           ${(it.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
           ${link}
         </div>
-        ${it.body ? `<div class="body ${open ? '' : 'clamp'}" data-act="toggle">${esc(it.body)}</div>` : ''}
-      </div>
-      <div class="acts">
-        ${it.done_at ? `<button data-act="undone">移回待处理</button>`
-                     : `<button data-act="done">✓ 处理完</button><button data-act="${it.read_at ? 'unread' : 'read'}">${it.read_at ? '标为未读' : '标为已读'}</button>`}
-        <button data-act="delete" class="danger">删除</button>
-      </div>
+        <div class="acts">
+          ${it.done_at ? `<button data-act="undone">移回待处理</button>`
+                       : `<button data-act="done">✓ 处理完</button><button data-act="${it.read_at ? 'unread' : 'read'}">${it.read_at ? '标为未读' : '标为已读'}</button>`}
+          <button data-act="delete" class="danger">删除</button>
+        </div>
+      </div>` : ''}
     </div>`;
   }
 
   $('list').addEventListener('click', async (ev) => {
+    if (ev.target.closest('a')) return;
     const el = ev.target.closest('[data-act]'); const card = ev.target.closest('.item');
     if (!el || !card) return;
     const id = Number(card.dataset.id), act = el.dataset.act;
@@ -546,6 +617,10 @@
     state.only = go === 'inbox' ? '' : go;
     if (state.view !== 'inbox') { state.view = 'inbox'; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.view === 'inbox')); load(); }
     else render();
+  });
+  $('areaTabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    state.area = b.dataset.area; state.cat = ''; localStorage.setItem('aidaily.area', state.area); render();
   });
   $('catTabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
