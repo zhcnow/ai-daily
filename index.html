@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612311702">
+<meta name="build" content="202612311852">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
@@ -96,6 +96,8 @@
   #login label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
   #login button { width: 100%; margin-top: 16px; padding: 10px; }
   .hidden { display: none !important; }
+  #login label.remember { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 13px; margin-top: 12px; }
+  #login label.remember input { width: auto; margin-top: 3px; }
   .newtoken { border: 2px solid var(--accent); }
   details summary { cursor: pointer; font-weight: 600; }
   .setup { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -267,6 +269,7 @@
   <form id="loginForm" class="hidden">
     <label for="loginPw">看板密码</label>
     <input id="loginPw" type="password" autocomplete="current-password">
+    <label class="remember"><input type="checkbox" id="loginRemember" checked> 记住这台设备（180 天内不用再输密码，每次打开自动顺延）</label>
     <button class="primary" type="submit">登录</button>
   </form>
   <div class="msg" id="loginMsg"></div>
@@ -372,6 +375,10 @@
       <input id="newPw" type="password" autocomplete="new-password" placeholder="新密码（至少 10 位）">
       <button id="btnChangePw">改密码</button></div>
     <div class="note">改密码后，其他设备上的登录都会退出。</div>
+    <h3 style="margin-top:14px">登录的设备</h3>
+    <div class="note">勾了「记住这台设备」的，180 天内打开不用输密码，每次用自动顺延；没勾的 1 天后要重新输。丢了手机就在这里让它退出。</div>
+    <div class="row"><button id="btnRememberMe" class="primary">记住这台设备</button><span class="note" id="rememberNote"></span></div>
+    <table><thead><tr><th>设备</th><th>状态</th><th>最近使用</th><th></th></tr></thead><tbody id="devRows"></tbody></table>
     <div class="row"><button id="btnLogout">退出这台设备</button><button class="danger" id="btnLogoutAll">退出所有设备</button></div>
     <div class="msg" id="meMsg"></div>
   </div>
@@ -458,7 +465,15 @@
     session = ''; localStorage.removeItem(SKEY);
     $('app').classList.add('hidden'); showLogin();
   }
-  const deviceLabel = () => (navigator.userAgentData?.platform || navigator.platform || 'browser').slice(0, 40);
+  const deviceLabel = () => {
+    const ua = navigator.userAgent;
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad'
+      : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android 手机' : 'Android 平板') : /Windows/.test(ua) ? 'Windows 电脑'
+      : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '设备';
+    const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '浏览器';
+    const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '桌面应用' : br;
+    return `${os} · ${app}`.slice(0, 80);
+  };
   async function showLogin() {
     $('login').classList.remove('hidden');
     try {
@@ -480,7 +495,7 @@
   $('loginForm').addEventListener('submit', async (ev) => {
     ev.preventDefault(); $('loginMsg').textContent = '';
     try {
-      const d = await rpc('ad_login', { p_password: $('loginPw').value, p_label: deviceLabel() });
+      const d = await rpc('ad_login', { p_password: $('loginPw').value, p_label: deviceLabel(), p_remember: $('loginRemember').checked });
       if (d.error) { $('loginMsg').textContent = ERR[d.error] || d.error; return; }
       startSession(d.session);
     } catch (e) { $('loginMsg').textContent = errText(e); }
@@ -706,7 +721,31 @@
   Object.entries(panels).forEach(([b, p]) => $(b).onclick = () => {
     const show = $(p).classList.contains('hidden');
     Object.values(panels).forEach(x => $(x).classList.add('hidden'));
-    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); }
+    if (show) { $(p).classList.remove('hidden'); if (p === 'agentsPanel') loadAgents(); if (p === 'mePanel') loadDevices(); }
+  });
+
+  async function loadDevices() {
+    try {
+      const rows = await rpc('ad_devices_list', { p_session: session });
+      const me = rows.find(r => r.current);
+      $('btnRememberMe').classList.toggle('hidden', !!(me && me.remember));
+      $('rememberNote').textContent = me && me.remember ? '这台设备已记住，到 ' + new Date(me.expires_at).toLocaleDateString('zh-CN') + '（每次打开自动顺延）' : '';
+      $('devRows').innerHTML = rows.map(r => `<tr>
+        <td>${esc(r.label || '未知设备')}${r.current ? ' <b>（这台）</b>' : ''}</td>
+        <td>${r.remember ? '已记住' : '临时，' + esc(new Date(r.expires_at).toLocaleDateString('zh-CN')) + ' 到期'}</td>
+        <td>${esc(relTime(r.last_seen))}</td>
+        <td>${r.current ? '' : `<button class="danger" data-dev="${esc(r.id)}">让它退出</button>`}</td></tr>`).join('');
+    } catch (e) { $('meMsg').textContent = errText(e); }
+  }
+  $('btnRememberMe').onclick = async () => {
+    try { await rpc('ad_device_remember', { p_session: session, p_label: deviceLabel() }); loadDevices(); }
+    catch (e) { $('meMsg').textContent = errText(e); }
+  };
+  $('devRows').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-dev]'); if (!b) return;
+    if (!confirm('让这台设备退出？它下次打开要重新输密码。')) return;
+    try { await rpc('ad_device_revoke', { p_session: session, p_id: b.dataset.dev }); loadDevices(); }
+    catch (e) { $('meMsg').textContent = errText(e); }
   });
 
   async function loadAgents() {
