@@ -50,7 +50,7 @@
   .chips button { border-radius: 999px; padding: 3px 10px; font-size: 13px; }
   .bar input[type=search] { flex: 1; min-width: 160px; width: auto; }
   h2.group { font-size: 13px; color: var(--muted); margin: 18px 4px 6px; font-weight: 600; letter-spacing: .02em; }
-  .item { padding: 12px 14px; margin-bottom: 8px; display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; }
+  .item { padding: 12px 14px; margin-bottom: 8px; display: grid; grid-template-columns: 10px 1fr; gap: 4px 10px; }
   .item .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; }
   .item.read { opacity: .72; }
   .item.read .title { font-weight: 500; }
@@ -64,7 +64,7 @@
   .pl-urgent { color: var(--urgent); } .pl-high { color: var(--high); }
   .body { white-space: pre-wrap; word-break: break-word; margin-top: 6px; font-size: 14px; }
   .body.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .acts { display: flex; flex-direction: column; gap: 4px; }
+  .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .acts button { padding: 2px 8px; font-size: 12.5px; }
   .item a { color: var(--accent); }
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
@@ -93,9 +93,44 @@
   h2.group.attn { color: var(--urgent); font-size: 14px; }
   .fb { padding: 16px; }
   .fb textarea { min-height: 70px; margin: 6px 0; }
-  @media (max-width: 560px) {
-    .item { grid-template-columns: 10px 1fr; }
-    .acts { grid-column: 2; flex-direction: row; flex-wrap: wrap; }
+  /* ---------- 自适应排版 ---------- */
+  .grp { min-width: 0; }
+  .grp h2.group { margin-top: 14px; }
+  .attnpane .grp { background: color-mix(in srgb, var(--urgent) 6%, transparent); border: 1px solid color-mix(in srgb, var(--urgent) 25%, var(--line));
+                   border-radius: 14px; padding: 2px 10px 4px; margin-bottom: 6px; }
+  /* 手机：单列、卡片更紧凑 */
+  @media (max-width: 699px) {
+    .wrap { padding: 10px 10px 32px; }
+    header h1 { font-size: 18px; }
+    header .sub { display: block; margin: 0; }
+    .stats { gap: 6px; }
+    .stat { padding: 8px 10px; }
+    .stat b { font-size: 20px; }
+    .stat span { font-size: 12px; }
+    .bar { gap: 6px; }
+    .bar select { flex: 1; }
+    .bar input[type=search] { flex-basis: 100%; order: 3; }
+    #btnReadAll { order: 4; }
+    .item { padding: 10px 12px; margin-bottom: 6px; }
+    .body { font-size: 13.5px; }
+    .acts button { padding: 4px 10px; }
+    .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .chips button { white-space: nowrap; }
+    table { font-size: 12.5px; }
+  }
+  /* iPad：分组排成 2 列，「需要你处理」横跨在最上面 */
+  @media (min-width: 700px) {
+    .wrap { max-width: 1060px; }
+    .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: start; }
+  }
+  /* 电脑：「需要你处理」固定在左侧，右边分组 2~3 列 */
+  @media (min-width: 1200px) {
+    .wrap { max-width: 1480px; padding: 20px 24px 48px; }
+    .board.has-attn { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .attnpane { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+    .groups { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+    .stats { max-width: 720px; }
+    .setup, footer { max-width: 1000px; }
   }
 </style>
 </head>
@@ -412,12 +447,14 @@
     } else {
       rest.forEach(it => add(dayKey(it.created_at), it));
     }
-    let html = '';
+    // 排版：「需要你处理」单独一栏（电脑上在左侧固定），其余分组放进自适应网格（手机 1 列、iPad 2 列、电脑 2~3 列）
+    const sec = (g, list, cls = '') => `<section class="grp ${cls}"><h2 class="group ${cls === 'attn' ? 'attn' : ''}">${esc(g)} · ${list.length}</h2>${list.map(itemHtml).join('')}</section>`;
+    let attnHtml = '', restHtml = '';
     for (const [g, list] of groups) {
-      html += `<h2 class="group ${g.includes('需要你处理') ? 'attn' : ''}">${esc(g)} · ${list.length}</h2>`;
-      html += list.map(itemHtml).join('');
+      if (g.includes('需要你处理')) attnHtml = sec(g, list, 'attn');
+      else restHtml += sec(g, list);
     }
-    $('list').innerHTML = html;
+    $('list').innerHTML = `<div class="board ${attnHtml ? 'has-attn' : ''}">${attnHtml ? `<aside class="attnpane">${attnHtml}</aside>` : ''}<div class="groups">${restHtml}</div></div>`;
   }
 
   // 需要你处理：没处理完、没读过，且（紧急 / 重要 / 有截止时间）。有截止的按最近的排前面。
