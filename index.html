@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="build" content="202612311656">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
 <link rel="icon" href="favicon.ico?v=2" sizes="any">
@@ -182,6 +184,64 @@
     .stats { max-width: 720px; }
     .setup, footer { max-width: 1000px; }
   }
+
+  /* ---------- 高密度布局（v3）：一行头部、一行筛选、铺满宽度 ---------- */
+  .wrap { max-width: none; padding: 10px 16px 28px; }
+  header.top { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-bottom: 8px; }
+  header.top h1 { flex: none; font-size: 18px; margin: 0; white-space: nowrap; }
+  header.top .stats { display: flex; gap: 4px; margin: 0; flex: none; max-width: none; }
+  .stat { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; color: var(--muted); background: var(--card); border: 1px solid var(--line); box-shadow: none; }
+  .stat b { font-size: 15px; display: inline; color: var(--text); }
+  .stat span { font-size: 12.5px; }
+  .stat.u b { color: var(--urgent); }
+  .stat.on { border-color: var(--accent); background: var(--chip); }
+  header.top input[type=search] { flex: 1; min-width: 120px; max-width: 520px; padding: 5px 10px; margin-left: auto; }
+  header.top .sub { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; margin: 0; }
+  button.icon { flex: none; padding: 3px 9px; font-size: 16px; line-height: 22px; }
+  button.icon.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .bar { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar > * { flex: none; }
+  .bar button, .bar select { padding: 3px 10px; font-size: 13px; border-radius: 8px; }
+  .bar select { width: auto; flex: none; }
+  .bar .spacer { flex: 1; min-width: 6px; }
+  .seg { display: inline-flex; gap: 0; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .areas, .cats, .chips { display: inline-flex; gap: 4px; margin: 0; padding: 0; overflow: visible; flex-wrap: nowrap; }
+  .areas.seg { gap: 0; }
+  .areas button { padding: 3px 10px; font-weight: 600; }
+  .cats button { padding: 3px 9px; font-size: 13px; border-radius: 999px; }
+  .chips button { padding: 3px 9px; font-size: 12.5px; }
+  .chips:empty, .cats:empty { display: none; }
+  .bar .sep { width: 1px; height: 20px; background: var(--line); }
+  .board { gap: 12px; }
+  .area { padding: 6px 8px 8px; border-radius: 12px; }
+  .areahead { margin: 2px 4px 4px; font-size: 15px; }
+  .row1 { min-height: 28px; padding: 4px 4px; }
+  .grouph { margin: 8px 4px 1px; }
+  .setup { margin-top: 18px; padding-top: 10px; }
+  .setup, footer { max-width: 1100px; }
+  footer { margin-top: 14px; }
+  .fb { padding: 8px 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .fb b { flex: none; font-size: 13.5px; }
+  .fb .fbt { flex: 3; min-width: 200px; width: auto; padding: 5px 10px; }
+  .fb .fbc { flex: 1; min-width: 140px; width: auto; padding: 5px 10px; }
+  .fb button { flex: none; padding: 4px 12px; }
+  .fb .msg { flex-basis: 100%; min-height: 0; }
+  @media (min-width: 700px) { .wrap { max-width: none; } }
+  @media (min-width: 1200px) { .wrap { max-width: none; padding: 12px 20px 32px; } }
+  @media (max-width: 699px) {
+    .wrap { padding: 8px 8px 24px; }
+    header.top { flex-wrap: wrap; gap: 6px; }
+    header.top h1 { font-size: 16px; flex: 1; }
+    header.top .sub { display: none; }
+    header.top .stats { order: 3; }
+    header.top input[type=search] { order: 4; flex-basis: 100%; max-width: none; margin: 0; }
+    .stat { padding: 2px 8px; }
+    .stat b { font-size: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -209,39 +269,41 @@
 
 <!-- 看板 -->
 <div id="app" class="wrap hidden">
-  <header>
-    <h1>AI 每日看板<span class="sub" id="updated"></span></h1>
-    <button id="btnRefresh" title="刷新">刷新</button>
+  <header class="top">
+    <h1>AI 每日看板</h1>
+    <span class="stats">
+      <button class="stat" data-go="unread" title="只看未读"><b id="cUnread">0</b>未读</button>
+      <button class="stat u" data-go="urgent" title="只看需要你处理的"><b id="cUrgent">0</b>要处理</button>
+      <button class="stat" data-go="inbox" title="看全部待处理"><b id="cInbox">0</b>待处理</button>
+    </span>
+    <input type="search" id="q" placeholder="搜索标题、内容、标签">
+    <span class="sub" id="updated"></span>
+    <button id="btnRefresh" class="icon" title="刷新">⟳</button>
+    <button id="btnSettings" class="icon" title="设置">⚙</button>
   </header>
 
-  <div class="stats">
-    <div class="card stat" data-go="unread"><b id="cUnread">0</b><span>未读</span></div>
-    <div class="card stat u" data-go="urgent"><b id="cUrgent">0</b><span>需要你处理</span></div>
-    <div class="card stat" data-go="inbox"><b id="cInbox">0</b><span>待处理</span></div>
-  </div>
-
   <div class="bar">
-    <span class="tabs">
+    <span class="tabs seg">
       <button data-view="inbox" class="on">待处理</button>
       <button data-view="done">已处理</button>
       <button data-view="all">全部</button>
     </span>
-    <select id="groupBy" style="width:auto">
-      <option value="category">按分类分组</option>
-      <option value="time">按时间分组</option>
-      <option value="agent">按来源分组</option>
-      <option value="priority">按优先级分组</option>
+    <span class="areas seg" id="areaTabs"></span>
+    <span class="cats" id="catTabs"></span>
+    <span class="chips" id="agentChips"></span>
+    <span class="spacer"></span>
+    <select id="groupBy" title="分组方式">
+      <option value="category">按分类</option>
+      <option value="time">按时间</option>
+      <option value="agent">按来源</option>
+      <option value="priority">按优先级</option>
     </select>
-    <input type="search" id="q" placeholder="搜索标题、内容、标签">
-    <button id="btnReadAll">当前列表全部已读</button>
+    <button id="btnReadAll" title="把当前看到的全部标为已读">全部已读</button>
   </div>
-  <div class="areas" id="areaTabs"></div>
-  <div class="cats" id="catTabs"></div>
-  <div class="chips" id="agentChips"></div>
   <div id="list"></div>
 
-  <!-- 设置放在最下面 -->
-  <div class="setup">
+  <!-- 设置：默认收起，点右上角 ⚙ 打开 -->
+  <div class="setup hidden" id="setup">
     <div class="row"><span class="note">设置：</span>
       <button id="btnAgents">Agent 钥匙</button>
       <button id="btnHelp">接入说明</button>
@@ -311,10 +373,9 @@
   <footer>
     <div class="card fb">
       <b>💬 建议反馈</b>
-      <div class="note">这个看板哪里不好用、想加什么，写在这里。</div>
-      <textarea id="fbText" maxlength="2000" placeholder="你的建议…"></textarea>
-      <div class="row"><input id="fbContact" maxlength="100" placeholder="联系方式（可不填）">
-        <button id="fbSend">提交</button></div>
+      <input id="fbText" class="fbt" maxlength="2000" placeholder="这个看板哪里不好用、想加什么，写在这里…">
+      <input id="fbContact" class="fbc" maxlength="100" placeholder="联系方式（可不填）">
+      <button id="fbSend">提交</button>
       <div class="msg" id="fbMsg"></div>
     </div>
   </footer>
@@ -477,6 +538,7 @@
     const c = state.counts;
     $('cUnread').textContent = c.unread ?? 0; $('cUrgent').textContent = state.view === 'inbox' ? state.items.filter(needsAttention).length : (c.urgent ?? 0); $('cInbox').textContent = c.inbox ?? 0;
     document.title = (c.unread ? `(${c.unread}) ` : '') + 'AI 每日看板';
+    document.querySelectorAll('.stat').forEach(x => x.classList.toggle('on', !!state.only && x.dataset.go === state.only));
 
     const all = state.items.filter(it => !state.agent || it.agent === state.agent);
     const aTab = (k, label, list) => { const u = list.filter(i => !i.read_at).length, n = list.filter(needsAttention).length;
@@ -499,7 +561,7 @@
     const items = filtered();
     if (!items.length) {
       $('list').innerHTML = `<div class="empty">${state.view === 'inbox' && !state.filter && !state.only && !state.agent
-        ? '没有待处理的消息。在「Agent 钥匙」里给 agent 生成钥匙，它们推的消息会出现在这里。' : '没有符合条件的消息。'}</div>`;
+        ? '没有待处理的消息。点右上角 ⚙ 设置 →「Agent 钥匙」给 agent 生成钥匙，它们推的消息会出现在这里。' : '没有符合条件的消息。'}</div>`;
       return;
     }
     // 每个大区（工作 / 生活）一栏：先「需要你处理」，再按所选方式分组
@@ -614,7 +676,7 @@
   });
   document.querySelectorAll('.stat').forEach(s => s.onclick = () => {
     const go = s.dataset.go;
-    state.only = go === 'inbox' ? '' : go;
+    state.only = go === 'inbox' || state.only === go ? '' : go;
     if (state.view !== 'inbox') { state.view = 'inbox'; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.view === 'inbox')); load(); }
     else render();
   });
@@ -634,6 +696,11 @@
   $('groupBy').onchange = () => { state.groupBy = $('groupBy').value; localStorage.setItem('aidaily.group', state.groupBy); render(); };
   $('q').oninput = () => { state.filter = $('q').value; render(); };
   $('btnRefresh').onclick = load;
+  $('btnSettings').onclick = () => {
+    const show = $('setup').classList.toggle('hidden') === false;
+    $('btnSettings').classList.toggle('on', show);
+    if (show) $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   // ---------- 面板 ----------
   const panels = { btnAgents: 'agentsPanel', btnHelp: 'helpPanel', btnMe: 'mePanel' };
@@ -748,6 +815,20 @@
   const onBack = () => { if (!document.hidden && Date.now() - lastLoad > 10000) refreshNow(); };
   document.addEventListener('visibilitychange', onBack);
   window.addEventListener('focus', onBack);
+  // 网页更新后自动换成新版（装成应用时也不会一直停在旧版）
+  const BUILD = document.querySelector('meta[name=build]').content;
+  async function checkUpdate() {
+    try {
+      const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+      const v = r.ok ? (await r.text()).trim() : '';
+      if (v && v !== BUILD && sessionStorage.getItem('aidaily.reloadedFor') !== v && !document.querySelector('input:focus, textarea:focus')) {
+        sessionStorage.setItem('aidaily.reloadedFor', v); location.reload();
+      }
+    } catch (_) {}
+  }
+  setInterval(() => { if (!document.hidden) checkUpdate(); }, 10 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  checkUpdate();
   if (session) { $('app').classList.remove('hidden'); load(); } else { showLogin(); }
 })();
 </script>
