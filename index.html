@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="build" content="202612311905">
+<meta name="build" content="202612312148">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="referrer" content="no-referrer">
 <title>AI 每日看板</title>
@@ -250,6 +250,24 @@
     .stat { padding: 2px 8px; }
     .stat b { font-size: 14px; }
   }
+
+  /* ---------- 行程 ---------- */
+  .trips { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px 8px; box-shadow: var(--shadow); }
+  .tripshead { margin: 2px 4px 4px; font-size: 15px; }
+  .tripshead span { font-size: 12px; color: var(--muted); font-weight: 500; }
+  @media (min-width: 900px) { #tripsList { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 0 16px; align-items: start; } }
+  .trip { display: flex; gap: 8px; align-items: flex-start; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+  .tripgrp .trip:last-child { border-bottom: none; }
+  .trip .ti { flex: none; width: 20px; text-align: center; }
+  .trip .tb { flex: 1; min-width: 0; }
+  .trip .tt { font-weight: 600; font-size: 14px; }
+  .trip .tm { color: var(--muted); font-size: 12.5px; }
+  .trip .tm a { color: var(--accent); }
+  .trip.ended { opacity: .5; }
+  .trip.cancelled .tt { text-decoration: line-through; }
+  .trip .livebadge { color: #16a34a; font-size: 12px; }
+  .trip .tent { color: var(--high); font-size: 12px; }
+  .trip .quick { flex: none; padding: 0 7px; font-size: 12px; line-height: 20px; border-radius: 6px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -315,6 +333,12 @@
   </div>
   <div id="list"></div>
 
+  <!-- 行程：机票、酒店、活动，单独放在最下面 -->
+  <section class="trips" id="tripsBox">
+    <h2 class="tripshead">✈️ 行程<span id="tripsSub"></span></h2>
+    <div id="tripsList"><div class="empty small">加载中…</div></div>
+  </section>
+
   <!-- 设置：默认收起，点右上角 ⚙ 打开 -->
   <div class="setup hidden" id="setup">
     <div class="row"><span class="note">设置：</span>
@@ -364,6 +388,10 @@
       <tr><td><code>dedupe_key</code></td><td>同一件事用同一个 key：再推一次只会更新那一条（整条替换），不会重复</td></tr>
     </table>
     <p class="note">一次推多条：<code>{"items": [ {...}, {...} ]}</code>，最多 20 条。每个 agent 每天最多 500 条。</p>
+    <p class="note"><b>行程</b>（机票、酒店、活动，显示在看板最下面的「行程」里）：加上 <code>"type":"trip"</code>，字段
+      <code>kind</code>（flight / hotel / train / car / event / other）、<code>title</code>、<code>start_at</code>、<code>end_at</code>、
+      <code>start_place</code>、<code>end_place</code>、<code>start_tz</code>、<code>end_tz</code>（IANA 时区，按当地时间显示）、
+      <code>trip</code>（同一趟旅行的名字）、<code>note</code>、<code>url</code>、<code>status</code>（confirmed / tentative / cancelled）、<code>dedupe_key</code>。</p>
     <p class="note">curl 例子：</p>
     <pre id="curlEx"></pre>
     <p class="note">Python（不用装任何包）：</p>
@@ -579,6 +607,50 @@
     catch (e) { $('meMsg').textContent = errText(e); }
   });
 
+  // ---------- 行程 ----------
+  const TRIP_ICON = { flight: '✈️', hotel: '🏨', train: '🚄', car: '🚗', event: '📍', other: '🗓️' };
+  const fmtLocal = (iso, tz, withDate = true) => {
+    if (!iso) return '';
+    const o = { hour: '2-digit', minute: '2-digit', hour12: false };
+    if (withDate) Object.assign(o, { month: 'numeric', day: 'numeric', weekday: 'short' });
+    try { return new Date(iso).toLocaleString('zh-CN', tz ? { ...o, timeZone: tz } : o); }
+    catch { return new Date(iso).toLocaleString('zh-CN', o); }
+  };
+  const dayOf = (iso, tz) => { try { return new Date(iso).toLocaleDateString('en-CA', tz ? { timeZone: tz } : {}); } catch { return iso.slice(0, 10); } };
+  async function loadTrips() {
+    try {
+      const rows = await rpc('ad_trips_list', { p_session: session, p_past_days: 2 });
+      const now = Date.now();
+      const upcoming = rows.filter(r => new Date(r.end_at || r.start_at).getTime() >= now);
+      const next = upcoming.find(r => r.status !== 'cancelled' && new Date(r.start_at).getTime() > now);
+      $('tripsSub').textContent = rows.length ? ` · ${upcoming.length} 项还没结束` + (next ? ` · 下一个：${fmtLocal(next.start_at, next.start_tz)} ${next.title}` : '') : '';
+      if (!rows.length) { $('tripsList').innerHTML = '<div class="empty small">还没有行程。agent 推送时加上 "type":"trip" 就会出现在这里。</div>'; return; }
+      const groups = new Map();
+      rows.forEach(r => { const k = r.trip || '其他'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+      $('tripsList').innerHTML = [...groups].map(([g, list]) => `<div class="tripgrp"><h3 class="grouph">${esc(g)}</h3>${list.map(r => {
+        const ended = new Date(r.end_at || r.start_at).getTime() < now;
+        const live = !ended && new Date(r.start_at).getTime() <= now;
+        const sameDay = r.end_at && dayOf(r.start_at, r.start_tz) === dayOf(r.end_at, r.end_tz || r.start_tz);
+        const when = r.kind === 'hotel'
+          ? `${fmtLocal(r.start_at, r.start_tz)} 入住${r.end_at ? ` → ${fmtLocal(r.end_at, r.end_tz || r.start_tz)} 退房` : ''}`
+          : `${fmtLocal(r.start_at, r.start_tz)}${r.end_at ? ` → ${fmtLocal(r.end_at, r.end_tz || r.start_tz, !sameDay)}` : ''}`;
+        const places = [r.start_place, r.end_place].filter(Boolean).join(' → ');
+        const link = r.url && /^https?:\/\//i.test(r.url) ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer nofollow">邮件 ↗</a>` : '';
+        return `<div class="trip ${ended ? 'ended' : ''} ${r.status}" data-trip="${r.id}">
+          <span class="ti">${TRIP_ICON[r.kind] || '🗓️'}</span>
+          <div class="tb"><div class="tt">${live ? '<b class="livebadge">进行中</b> ' : ''}${r.status === 'tentative' ? '<b class="tent">待定</b> ' : ''}${r.status === 'cancelled' ? '<b class="tent">已取消</b> ' : ''}${esc(r.title)}</div>
+            <div class="tm">${esc(when)}${places && r.kind !== 'hotel' ? ` · ${esc(places)}` : (r.kind === 'hotel' && r.start_place ? ` · ${esc(r.start_place)}` : '')}${r.note ? ` · ${esc(r.note)}` : ''} ${link}</div></div>
+          <button class="quick" data-trip-del="${r.id}" title="从行程里删掉">×</button></div>`;
+      }).join('')}</div>`).join('');
+    } catch (e) { $('tripsList').innerHTML = `<div class="empty small">${esc(errText(e))}</div>`; }
+  }
+  $('tripsList').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-trip-del]'); if (!b) return;
+    if (!confirm('从看板的行程里删掉这一项？（不会动真实的订单）')) return;
+    try { await rpc('ad_trip_delete', { p_session: session, p_id: Number(b.dataset.tripDel) }); loadTrips(); }
+    catch (e) { alert(errText(e)); }
+  });
+
   // ---------- 列表 ----------
   function relTime(iso) {
     const d = new Date(iso), s = (Date.now() - d) / 1000;
@@ -604,6 +676,7 @@
       $('updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
         + (refreshMin ? ` · 每 ${refreshMin} 分钟自动刷新` : ' · 自动刷新已关');
       render();
+      loadTrips();
     } catch (e) { if (e.message !== 'not_signed_in') $('list').innerHTML = `<div class="empty">${esc(errText(e))}</div>`; }
   }
 

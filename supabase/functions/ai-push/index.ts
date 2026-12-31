@@ -5,7 +5,10 @@
 //   {"title":"...","body":"...","priority":"urgent|high|normal|low","category":"...","url":"https://...",
 //    "tags":["..."],"due_at":"2027-01-02T09:00:00-04:00","dedupe_key":"..."}
 //   或者 {"items":[{...},{...}]}  一次最多 20 条
-// 钥匙校验和写库都在数据库函数 ad_push 里做，这里只转发。
+// 行程：{"type":"trip","kind":"flight|hotel|train|car|event|other","title":"...","start_at":"ISO","end_at":"ISO",
+//        "start_place":"YVR","end_place":"HKG","start_tz":"America/Vancouver","end_tz":"Asia/Hong_Kong",
+//        "trip":"桂林年会","note":"...","url":"https://...","status":"confirmed|tentative|cancelled","dedupe_key":"..."}
+// 钥匙校验和写库都在数据库函数 ad_push / ad_push_trip 里做，这里只转发。
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -51,7 +54,9 @@ Deno.serve(async (req: Request) => {
       results.push({ ok: false, error: "item_must_be_object" });
       continue;
     }
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/ad_push`, {
+    // "type":"trip" 的条目进「行程」（机票、酒店、活动），其余进普通消息
+    const fn = String((item as any).type || "").toLowerCase() === "trip" ? "ad_push_trip" : "ad_push";
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ p_token: token, p_item: item }),
